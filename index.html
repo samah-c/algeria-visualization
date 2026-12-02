@@ -17,6 +17,7 @@
       box-sizing: border-box;
     }
 
+    /* Base layout: minimum supported width and typography. */
     body {
       margin: 0;
       min-width: 360px;
@@ -25,6 +26,7 @@
       background: #f3f6fa;
     }
 
+    /* Header aligns the title and chart controls. */
     .page-header {
       display: flex;
       align-items: end;
@@ -73,6 +75,7 @@
       font: inherit;
     }
 
+    /* Grid layout for map and chart panels. */
     .dashboard {
       display: grid;
       grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
@@ -249,6 +252,7 @@
 </head>
 
 <body>
+  <!-- Header and controls for chart type and statistical indicator. -->
   <header class="page-header">
     <div>
       <p class="eyebrow">GEOGRAPHIC DATA VISUALIZATION</p>
@@ -277,6 +281,7 @@
     </div>
   </header>
 
+  <!-- Responsive two-panel dashboard: geographic map and selected chart. -->
   <main class="dashboard">
     <section class="panel">
       <div class="panel-heading">
@@ -284,9 +289,10 @@
         <p>Click a marker to select a wilaya. Map zoom: 5–13.</p>
       </div>
       <div class="lens-controls">
-        <label><input type="checkbox" id="lensToggle" checked> Show magnifying lens (loupe)</label>
-        <label id="lensPowerControl">Magnification <input type="range" id="lensPower" min="2" max="8" step="1" value="4"> <span id="lensValue">4×</span></label>
+        <label><input type="checkbox" id="lensToggle"> Show magnifying lens (loupe)</label>
+        <label id="lensPowerControl" hidden>Magnification <input type="range" id="lensPower" min="2" max="8" step="1" value="4"> <span id="lensValue">4×</span></label>
       </div>
+      <!-- Main map plus circular overlay containing a second ArcGIS MapView. -->
       <div id="mapWrapper">
         <div id="viewDiv"></div>
         <div id="lens" aria-hidden="true"><div id="lensView"></div></div>
@@ -295,6 +301,7 @@
     </section>
 
     <section class="panel">
+      <!-- Bar chart is visible by default; the other chart panels start hidden. -->
       <div id="barPanel">
       <div class="panel-heading">
         <h2 id="chartTitle">Population by wilaya</h2>
@@ -354,6 +361,7 @@
       { wilaya: "Bejaia",      longitude:  5.0667, latitude: 36.7500, population: 0.90, unemployment:  9.5 },
       { wilaya: "Setif",       longitude:  5.4000, latitude: 36.1900, population: 1.00, unemployment: 12.0 },
       { wilaya: "Ghardaia",    longitude:  3.6736, latitude: 32.4902, population: 0.45, unemployment:  8.5 },
+      // TASK 1: Add Batna to the shared dataset; all visualizations use this array.
       // Illustrative statistical values
       { wilaya: "Batna", longitude: 6.1742, latitude: 35.5559, population: 1.20, unemployment: 13.5 }
     ];
@@ -362,10 +370,12 @@
     // 3. GLOBAL VARIABLES AND HTML ELEMENTS
     // =========================================================
 
+    // TASK 2: Shared categorical color scale: one consistent color per wilaya.
     const color = d3.scaleOrdinal()
       .domain(data.map(d => d.wilaya))
       .range(d3.schemeTableau10);
 
+    // TASK 5: Shared selection state used by the map and all three charts.
     let selectedWilaya = null;
     let currentMetric = "population";
 
@@ -391,12 +401,14 @@
       map: map,
       center: [3, 35.5],
       zoom: 5,
+      // TASK 8: Restrict main map navigation to zoom levels 5 through 13.
       constraints: { minZoom: 5, maxZoom: 13, snapToZoom: true }
     });
 
     // Keep a reference to each marker to update its appearance.
     const graphicByWilaya = new Map();
 
+    // Keep the category color; emphasize selection using size and outline.
     function createMarkerSymbol(wilaya, isSelected) {
       return new SimpleMarkerSymbol({
         style: "circle",
@@ -472,6 +484,7 @@
     const yScale = d3.scaleLinear()
       .range([innerHeight, 0]);
 
+    // DESIGN: Draw grid lines behind the bars to help compare values.
     const gridLines = chartGroup.append("g").attr("class", "grid-lines");
 
     const xAxisGroup = chartGroup.append("g")
@@ -511,12 +524,14 @@
         await zoomToWilaya(d.wilaya);
       });
 
+    // DESIGN: Display numerical values above the bars.
     const barValues = chartGroup.selectAll(".bar-value").data(data).join("text")
       .attr("class", "bar-value")
       .attr("text-anchor", "middle")
       .attr("x", d => xScale(d.wilaya) + xScale.bandwidth() / 2);
 
     // Bubble chart: packed circles, with area proportional to the indicator.
+    // TASK 10: Create a bubble chart with a scalable SVG coordinate system.
     const bubbleSvg = d3.select("#bubbleChart").append("svg")
       .attr("viewBox", "0 0 600 440")
       .attr("role", "img").attr("aria-label", "Wilaya bubble chart");
@@ -524,14 +539,18 @@
     let bubbleSimulation;
     const BW = 600, BH = 440;
     function renderBubble() {
+      // Stop the previous simulation before rebuilding for a new indicator.
       if (bubbleSimulation) bubbleSimulation.stop();
       const isPopulation = currentMetric === "population";
       document.getElementById("bubbleTitle").textContent = isPopulation
         ? "Population by wilaya" : "Unemployment by wilaya";
+      // Convert the flat dataset to a hierarchy and assign weights from the current metric.
       const root = d3.hierarchy({children: data}).sum(d => d[currentMetric] || 0);
+      // Calculate initial non-overlapping positions and radii proportional to the square root of the values.
       const nodes = d3.pack().size([BW, BH]).padding(8)(root).leaves();
       // Leave space for movement while preserving proportional areas.
       nodes.forEach(d => { d.r *= 0.82; });
+      // Use wilaya names as stable keys when updating SVG groups.
       const groups = bubbleLayer.selectAll("g.bubble-node")
         .data(nodes, d => d.data.wilaya).join("g").attr("class", "bubble-node")
         .attr("transform", d => `translate(${d.x},${d.y})`);
@@ -550,13 +569,20 @@
             .join("tspan").attr("x", 0).attr("dy", (v,i) => i === 0 ? "-.2em" : "1.2em").text(v => v);
         });
       bubbleLayer.selectAll("circle").classed("selected", d => d.data.wilaya === selectedWilaya);
+      // Keep the entire bubble within the chart boundaries.
       const clamp = (v, r, max) => Math.max(r + 2, Math.min(max - r - 2, v));
+      // TASK 11: Force simulation makes bubbles move and interact dynamically.
       bubbleSimulation = d3.forceSimulation(nodes)
+        // Weak horizontal and vertical attraction keeps the bubbles near the center.
         .force("x", d3.forceX(BW / 2).strength(0.025))
         .force("y", d3.forceY(BH / 2).strength(0.025))
+        // Negative charge produces repulsion between bubbles.
         .force("charge", d3.forceManyBody().strength(-12))
+        // Collision force separates circles using their radii plus padding.
         .force("collision", d3.forceCollide(d => d.r + 4).iterations(4))
+        // Damping gradually slows movement.
         .velocityDecay(0.35)
+        // On each simulation step, constrain positions and redraw the SVG groups.
         .on("tick", () => {
           nodes.forEach(d => {
             d.x = clamp(d.x, d.r, BW);
@@ -564,18 +590,22 @@
           });
           groups.attr("transform", d => `translate(${d.x},${d.y})`);
         });
+      // DIRECT MANIPULATION: Attach drag behavior to the circles.
       groups.select("circle").call(d3.drag()
         .container(() => bubbleLayer.node())
         .clickDistance(5)
         .on("start", (event, d) => {
+          // Reheat the simulation and pin the dragged bubble using fx and fy.
           if (!event.active) bubbleSimulation.alphaTarget(0.25).restart();
           d.fx = d.x; d.fy = d.y;
         })
         .on("drag", (event, d) => {
+          // Move the pinned bubble with the pointer, within the chart bounds.
           d.fx = clamp(event.x, d.r, BW);
           d.fy = clamp(event.y, d.r, BH);
         })
         .on("end", (event, d) => {
+          // Cool the simulation and release the bubble so forces act on it again.
           if (!event.active) bubbleSimulation.alphaTarget(0);
           d.fx = null; d.fy = null;
         }));
@@ -583,11 +613,14 @@
     renderBubble();
 
     // Population pie chart (rates are not additive).
+    // TASK 3: Calculate slice angles from population; preserve the input order.
     const pie = d3.pie().sort(null).value(d => d.population);
+    // Convert angles into SVG paths with slightly rounded corners.
     const arc = d3.arc().innerRadius(0).outerRadius(110).cornerRadius(2);
     const pieGroup = d3.select("#pieChart").append("svg")
       .attr("viewBox", "0 0 300 260")
       .append("g").attr("transform", "translate(150,130)");
+    // Copy the array so reordering slices does not change the original dataset.
     let pieOrder = [...data];
     const totalPopulation = d3.sum(data, d => d.population);
     const labelArc = d3.arc().innerRadius(76).outerRadius(76);
@@ -597,6 +630,7 @@
     let legend = d3.select("#pieLegend").selectAll("button");
 
     // Drag a slice to another angular position, then insert it there.
+    // TASK 9: Direct manipulation of pie slice order.
     const dragSlice = d3.drag().container(() => pieGroup.node())
       .clickDistance(5)
       .on("start", function(event) {
@@ -605,19 +639,24 @@
       })
       .on("end", function(event, d) {
         d3.select(this).classed("dragging", false);
+        // Ignore small movements so a normal click is not treated as a drag.
         if (Math.hypot(event.x - this.dragStart[0], event.y - this.dragStart[1]) < 5) return;
         if (Math.hypot(event.x, event.y) < 12) return;
+        // Convert the drop coordinates to an angle measured clockwise from the top.
         const angle = (Math.atan2(event.x, -event.y) + 2 * Math.PI) % (2 * Math.PI);
+        // Identify the slice whose angular interval contains the drop position.
         const target = pie(pieOrder).find(a => angle >= a.startAngle && angle < a.endAngle);
         if (!target || target.data === d.data) return;
         const from = pieOrder.indexOf(d.data);
         const to = pieOrder.indexOf(target.data);
+        // Remove the dragged item, insert it at the target index, then redraw.
         pieOrder.splice(from, 1);
         pieOrder.splice(to, 0, d.data);
         renderPie();
       });
 
     function renderPie() {
+      // Recalculate slice geometry using the new order; population values stay unchanged.
       const angles = pie(pieOrder);
       slices = sliceLayer.selectAll("path").data(angles, d => d.data.wilaya)
         .join("path").order().attr("class", "pie-slice")
@@ -632,12 +671,14 @@
         .attr("class", "pie-label")
         .attr("fill", "white")
         .attr("transform", d => {
+          // DESIGN: Rotate white percentage labels along each slice radius.
           const angle = (d.startAngle + d.endAngle) / 2 * 180 / Math.PI - 90;
           const rotation = angle > 90 ? angle - 180 : angle;
           return `translate(${labelArc.centroid(d)}) rotate(${rotation})`;
         })
         .attr("text-anchor", "middle").attr("dy", ".35em").attr("font-size", 11)
         .text(d => `${(100*d.data.population/totalPopulation).toFixed(1)}%`);
+      // Keep the clickable legend in the same order as the slices.
       legend = d3.select("#pieLegend").selectAll("button").data(pieOrder, d => d.wilaya)
         .join("button").order().attr("type", "button").attr("class", "legend-item")
         .style("border", "1px solid #e0e7ef").style("background", "#f8fafc")
@@ -658,6 +699,7 @@
       return d[currentMetric];
     }
 
+    // TASK 4: Update the bar chart when the selected indicator changes.
     function updateChart() {
       const isPopulation = currentMetric === "population";
 
@@ -669,6 +711,7 @@
         isPopulation ? "Population (millions)" : "Unemployment (%)"
       );
 
+      // Recalculate the numeric scale, leaving extra space above the tallest bar.
       yScale
         .domain([0, d3.max(data, getMetricValue) * 1.12])
         .nice();
@@ -686,6 +729,7 @@
       barValues.text(d => `${getMetricValue(d)}${isPopulation ? "" : "%"}`)
         .transition().duration(450).attr("y", d => yScale(getMetricValue(d)) - 8);
 
+      // Animate the new bar positions and heights over 450 milliseconds.
       bars
         .transition()
         .duration(450)
@@ -709,6 +753,7 @@
     // 7. SYNCHRONIZE THE MAP AND THE CHART
     // =========================================================
 
+    // Navigate the main map to the selected wilaya coordinates.
     async function zoomToWilaya(wilayaName) {
       const d = data.find(item => item.wilaya === wilayaName);
       if (!d) return;
@@ -719,6 +764,7 @@
       }
     }
 
+    // BRUSHING AND LINKING: Change the shared selection, then refresh every view.
     function selectWilaya(wilayaName) {
       selectedWilaya = wilayaName;
       updateSelection();
@@ -750,6 +796,7 @@
 
     // Clicking a map marker highlights the corresponding chart bar.
     view.on("click", async function (event) {
+      // Find the map graphics under the clicked screen position.
       const hit = await view.hitTest(event);
 
       const result = hit.results.find(function (item) {
@@ -795,15 +842,18 @@
         lens.style.visibility = "hidden";
         return;
       }
+      // Convert the pointer position from screen pixels to geographic coordinates.
       const location = view.toMap(focus);
       if (!location) { lens.style.visibility = "hidden"; return; }
       lens.style.left = `${focus.x - lens.offsetWidth / 2}px`;
       lens.style.top = `${focus.y - lens.offsetHeight / 2}px`;
       lensView.rotation = view.rotation;
+      // FOCUS + CONTEXT: A smaller map scale denominator gives a magnified geographic view.
       lensView.scale = view.scale / Number(lensPower.value);
       lensView.center = location;
       lens.style.visibility = "visible";
     }
+    // Batch lens updates using requestAnimationFrame to avoid redundant redraw requests.
     function scheduleLens() {
       if (frame !== null) return;
       frame = requestAnimationFrame(() => { frame = null; updateLens(); });
@@ -828,6 +878,7 @@
       if (focus && lensToggle.checked) scheduleLens();
     }
     reactiveUtils.watch(() => [view.extent, view.rotation], trackNavigation);
+    // TASK 8: Recalculate the lens diameter when the map container changes size.
     const lensResizeObserver = new ResizeObserver(resizeLens);
     lensResizeObserver.observe(mapWrapper);
     resizeLens();
@@ -838,6 +889,7 @@
     // =========================================================
 
     const chartSelect = document.getElementById("chartSelect");
+    // TASK 7: Display only the chosen chart; hide the metric menu for the population pie.
     function updateChartVisibility() {
       const type = chartSelect.value;
       document.getElementById("barPanel").hidden = type !== "bar";
